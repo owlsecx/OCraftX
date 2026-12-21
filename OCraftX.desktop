@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OCraftX
+GenericName=Network Packet Crafter (GUI)
+Comment=GUI multi-protocol frame crafter — ARP/ICMP/TCP/UDP/RAW with hex editor, decoder, live capture, PCAP export & AF_PACKET send
+Exec=/usr/bin/OCraftX
+Icon=/usr/share/icons/Owl.png
+Terminal=false
+Categories=ONet;
+Keywords=packet;frame;arp;icmp;tcp;udp;ethernet;crafter;capture;pcap;owlsec;
+StartupNotify=true
