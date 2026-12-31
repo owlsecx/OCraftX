@@ -372,26 +372,24 @@ class PacketEngine:
         elif etype == 0x0800 and len(body) >= 20:
             ihl = (body[0] & 0x0F) * 4
             sections.append(("IPv4 Header", "ip_header", body[:ihl]))
-            seg = body[ihl:]
+            seg = body[ihl:max(ihl, struct.unpack("!H", body[2:4])[0])]
             proto = body[9]
             if proto == 1 and len(seg) >= 8:
                 sections.append(("ICMP Header (8 B)", "arp_header", seg[:8]))
                 if len(seg) > 8:
                     sections.append(("ICMP Payload", "payload", seg[8:]))
-                    pad_start = len(pkt)
             elif proto == 6 and len(seg) >= 20:
                 off = ((seg[12] >> 4) * 4)
                 sections.append(("TCP Header", "arp_header", seg[:off]))
                 if len(seg) > off:
                     sections.append(("TCP Payload", "payload", seg[off:]))
-                    pad_start = len(pkt)
             elif proto == 17 and len(seg) >= 8:
                 sections.append(("UDP Header (8 B)", "arp_header", seg[:8]))
                 if len(seg) > 8:
                     sections.append(("UDP Payload", "payload", seg[8:]))
-                    pad_start = len(pkt)
-            if pad_start is None:
-                pad_start = 14 + ihl + (8 if proto in (1, 17) else 20)
+            elif seg:
+                sections.append(("IPv4 Payload", "payload", seg))
+            pad_start = 14 + min(len(body), ihl + len(seg))
         else:
             sections.append(("Payload", "payload", body))
             pad_start = len(pkt)

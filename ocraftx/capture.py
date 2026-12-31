@@ -29,16 +29,20 @@ class LiveCapture:
         try:
             s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW,
                               socket.htons(0x0003))
-            s.bind((self._iface, 0))
-            s.settimeout(1.0)
-            while self._running and self._count < self._max:
-                try:
-                    data, _ = s.recvfrom(65535)
+            try:
+                s.bind((self._iface, 0))
+                s.settimeout(1.0)
+                while self._running and self._count < self._max:
+                    try:
+                        data, _ = s.recvfrom(65535)
+                    except socket.timeout:
+                        continue
                     self._count += 1
                     self._cb(data, self._count)
-                except socket.timeout:
-                    continue
-            s.close()
+            finally:
+                s.close()
+            if self._running:
+                self._cb(None, 0)       # packet limit reached
         except PermissionError:
             self._cb(None, -1)
         except OSError as e:

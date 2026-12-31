@@ -42,7 +42,7 @@ def _udp_checksum(src_ip: str, dst_ip: str, udp_segment: bytes) -> int:
         + b"\x00\x11"
         + struct.pack("!H", len(udp_segment))
     )
-    return _checksum(pseudo + udp_segment)
+    return _checksum(pseudo + udp_segment) or 0xFFFF   # 0 would mean "none"
 
 
 def write_pcap(path: str, frames: List[bytes], link_type: int = 1) -> int:

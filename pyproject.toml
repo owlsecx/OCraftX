@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ocraftx"
-version = "1.0"
+version = "2.0.0"
 description = "Advanced network packet crafter — GUI for building ARP, ICMP, TCP, UDP and raw frames, with a hex dump and inline hex editor, protocol decoder, live AF_PACKET capture, session history and PCAP export"
 readme = "README.md"
 requires-python = ">=3.8"

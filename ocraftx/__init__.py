@@ -7,7 +7,7 @@
 #               hex editor, protocol decoder, session history & export
 #  Developer  : khaled.s.haddad
 #  Website    : owlsec.org
-#  Version    : v1.0
+#  Version    : v2.0.0
 #  Year       : 2026
 # ╠══════════════════════════════════════════════════════════════════════════╣
 #  Features   :
@@ -16,7 +16,7 @@
 #    ▸ Inline hex editor — edit bytes before sending
 #    ▸ Protocol field decoder/inspector panel
 #    ▸ Live packet capture via AF_PACKET (Linux, root)
-#    ▸ Session history with replay, compare & delete
+#    ▸ Session history with replay, delete & HTML report
 #    ▸ Auto-fill local MAC / IP / interfaces
 #    ▸ Interface enumeration with live status
 #    ▸ Export: Hex Dump / Raw \\x bytes / Scapy / C array / Wireshark hex

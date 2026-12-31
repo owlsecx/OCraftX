@@ -37,7 +37,7 @@ FONT_UI     = "Consolas"
 # ─── Metadata ───────────────────────────────────────────────────────────────
 APP_NAME    = "OCraftX"
 APP_TITLE   = "OCraftX — Advanced Network Packet Crafter"
-VERSION     = "v1.0"
+VERSION     = "v2.0.0"
 DEVELOPER   = "khaled.s.haddad"
 WEBSITE     = "owlsec.org"
 YEAR        = "2026"

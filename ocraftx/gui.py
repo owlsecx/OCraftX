@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .report import session_page
 from .deps import Dict, List, Optional, datetime, filedialog, hashlib, ipaddress, messagebox, platform, re, scrolledtext, socket, struct, threading, tk, ttk
 from .capture import LiveCapture
 from .checksums import write_pcap
@@ -42,6 +43,7 @@ class OCraftXApp(tk.Tk):
         self._capture: Optional[LiveCapture] = None
         self._capture_packets: List[bytes] = []
         self._status_anim_id     = None
+        self.send_auth_var       = tk.BooleanVar(value=False)
 
         # Input widget registries
         self.inputs_arp:  Dict[str, tk.Widget] = {}
@@ -252,8 +254,8 @@ class OCraftXApp(tk.Tk):
         self._btn(parent, "  Copy Wireshark Hex",     self._copy_wireshark_hex)
         self._btn(parent, "  Save Packet (.bin)",     self._save_bin)
         self._btn(parent, "  Export PCAP (.pcap)",    self._save_pcap)
+        self._btn(parent, "  Session Report (.html)", self._save_html)
         self._sec(parent, "SEND  ⚠  AUTHORIZED ONLY")
-        self.send_auth_var = tk.BooleanVar(value=False)
         tk.Checkbutton(
             parent, text="  I HAVE EXPLICIT AUTHORIZATION",
             variable=self.send_auth_var,
@@ -722,7 +724,14 @@ class OCraftXApp(tk.Tk):
     # ────────────────────────────────────────────────────────────────────────
     def _run_in_thread(self, fn) -> None:
         self._update_status("Crafting…", ORANGE)
-        threading.Thread(target=fn, daemon=True).start()
+
+        def guarded():
+            try:
+                fn()
+            except struct.error:
+                self._log_message("[!!!] The packet does not fit: 65535 bytes is the limit of IPv4.", "error")
+                self.after(0, lambda: self._update_status("Craft failed", RED))
+        threading.Thread(target=guarded, daemon=True).start()
 
     def _store_result(self, pkt: Optional[bytes], proto: str,
                       etype: int, params: dict) -> None:
@@ -914,17 +923,16 @@ class OCraftXApp(tk.Tk):
         raw_lines = self.hex_editor.get("1.0", tk.END).splitlines()
         byte_vals = []
         for line in raw_lines:
-            if "0x" not in line:
+            if not re.match(r"\s*0x[0-9A-Fa-f]+:", line):
                 continue
             # Extract hex section between address and ASCII column
-            try:
-                after_addr = line.split(":")[1]
-                hex_section = after_addr.split("│")[0].strip()
-                for tok in hex_section.split():
-                    if len(tok) == 2:
-                        byte_vals.append(int(tok, 16))
-            except (IndexError, ValueError):
-                continue
+            hex_section = line.partition(":")[2].split("│")[0]
+            for tok in hex_section.split():
+                if not re.fullmatch(r"[0-9A-Fa-f]{2}", tok):
+                    self._log_message(
+                        f"[!!!] Hex editor: '{tok}' is not a byte, nothing applied.", "error")
+                    return
+                byte_vals.append(int(tok, 16))
 
         if not byte_vals:
             self._log_message("[!!!] Hex editor: no valid bytes found.", "error")
@@ -933,6 +941,7 @@ class OCraftXApp(tk.Tk):
         new_pkt = bytes(byte_vals)
         with self._packet_lock:
             self.last_raw_packet = new_pkt
+            self.last_etype      = int.from_bytes(new_pkt[12:14], "big")
         self._log_message(
             f"[✔] Hex editor applied: {len(new_pkt)} bytes", "success")
         self.after(0, lambda: self._refresh_inspector(new_pkt, self.last_etype))
@@ -1009,6 +1018,9 @@ class OCraftXApp(tk.Tk):
         self.cap_detail.config(state=tk.DISABLED)
 
     def _on_capture_packet(self, pkt: Optional[bytes], count: int) -> None:
+        if pkt is None and count == 0:
+            self.after(0, self._stop_capture)
+            return
         if pkt is None:
             if count == -1:
                 self.after(0, lambda: self._update_status(
@@ -1151,9 +1163,9 @@ class OCraftXApp(tk.Tk):
                 self.after(0, lambda: messagebox.showerror(
                     "Permission Denied", "Run as root/sudo."))
             except OSError as e:
-                self.after(0, lambda e=e: self._log_message(
+                self.after(0, lambda: self._log_message(
                     f"[!!!] Send failed: {e}", "error"))
-                self.after(0, lambda e=e: messagebox.showerror("Send Failed", str(e)))
+                self.after(0, lambda: messagebox.showerror("Send Failed", str(e)))
 
         threading.Thread(target=do_send, daemon=True).start()
 
@@ -1203,20 +1215,22 @@ class OCraftXApp(tk.Tk):
             op   = struct.unpack("!H", body[6:8])[0]
             si   = socket.inet_ntoa(body[14:18])
             ti   = socket.inet_ntoa(body[24:28])
+            hs   = ":".join(f"{b:02x}" for b in body[8:14])
+            ht   = ":".join(f"{b:02x}" for b in body[18:24])
             snippet = (
                 "from scapy.all import Ether, ARP, sendp\n"
                 f"pkt = Ether(dst='{d_mac}', src='{s_mac}') / \\\n"
-                f"      ARP(op={op}, hwsrc='{s_mac}', psrc='{si}',\n"
-                f"          hwdst='00:00:00:00:00:00', pdst='{ti}')\n"
+                f"      ARP(op={op}, hwsrc='{hs}', psrc='{si}',\n"
+                f"          hwdst='{ht}', pdst='{ti}')\n"
                 "sendp(pkt, iface='eth0', verbose=False)\n"
             )
         else:
             hex_bytes = ", ".join(f"0x{b:02x}" for b in pkt)
             snippet = (
-                "from scapy.all import Raw, Ether, sendp\n"
+                "from scapy.all import Ether, sendp\n"
                 f"raw = bytes([{hex_bytes}])\n"
-                "pkt = Raw(raw)\n"
-                "sendp(Ether(raw), iface='eth0', verbose=False)\n"
+                "pkt = Ether(raw)\n"
+                "sendp(pkt, iface='eth0', verbose=False)\n"
             )
         self._copy_to_clipboard(snippet, "Scapy Snippet")
 
@@ -1288,6 +1302,25 @@ class OCraftXApp(tk.Tk):
             self._log_message(f"[✔] PCAP exported: {path}", "success")
         except OSError as e:
             self._log_message(f"[!!!] PCAP export failed: {e}", "error")
+
+    def _save_html(self) -> None:
+        entries = self.history.all()
+        if not entries:
+            self._log_message("[!!!] No packet yet.", "error")
+            return
+        path = filedialog.asksaveasfilename(
+            defaultextension=".html",
+            filetypes=[("HTML report", "*.html"), ("All files", "*")],
+            title="Save session report",
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(session_page(entries, self.engine))
+            self._log_message(f"[✔] Report saved: {path}", "success")
+        except OSError as e:
+            self._log_message(f"[!!!] Report failed: {e}", "error")
 
     # ────────────────────────────────────────────────────────────────────────
     #   LOG / OUTPUT
@@ -1373,7 +1406,7 @@ class OCraftXApp(tk.Tk):
         def use_selected():
             sel = tree.selection()
             if sel:
-                name = tree.item(sel[0])["values"][0]
+                name = tree.set(sel[0], "Interface")
                 for store in [self.inputs_arp, self.inputs_icmp,
                               self.inputs_tcp, self.inputs_udp, self.inputs_raw]:
                     if "iface" in store:
@@ -1428,12 +1461,13 @@ class OCraftXApp(tk.Tk):
             sel = tree.selection()
             if not sel:
                 return
-            iid = tree.item(sel[0])["values"][0]
+            iid = tree.set(sel[0], "ID")     # item() would turn digits into a number
             entry = self.history.get(iid)
             if entry:
                 with self._packet_lock:
                     self.last_raw_packet = entry["packet"]
                     self.last_proto      = entry["proto"]
+                    self.last_etype      = int.from_bytes(entry["packet"][12:14], "big")
                 self._log_message(
                     f"[✔] Replayed packet [{iid}] {len(entry['packet'])} bytes", "success")
                 self._refresh_hex_editor(entry["packet"], self.last_etype)
@@ -1444,7 +1478,7 @@ class OCraftXApp(tk.Tk):
             sel = tree.selection()
             if not sel:
                 return
-            iid = tree.item(sel[0])["values"][0]
+            iid = tree.set(sel[0], "ID")
             self.history.remove(iid)
             tree.delete(sel[0])
 
@@ -1469,13 +1503,13 @@ class OCraftXApp(tk.Tk):
     # ────────────────────────────────────────────────────────────────────────
     def _show_help(self) -> None:
         dlg = tk.Toplevel(self)
-        dlg.title("How to Use — OCraftX v1.0")
+        dlg.title(f"How to Use — OCraftX {VERSION}")
         dlg.geometry("660x580")
         dlg.configure(bg=BG)
         dlg.transient(self)
         dlg.grab_set()
 
-        tk.Label(dlg, text="🦉  OCraftX v1.0 — How to Use",
+        tk.Label(dlg, text=f"🦉  OCraftX {VERSION} — How to Use",
                  fg=CYAN, bg=BG, font=(FONT, 12, "bold")
                  ).pack(anchor="w", padx=20, pady=(16, 4))
         tk.Frame(dlg, bg=BORDER, height=1).pack(fill="x", padx=20)
@@ -1510,7 +1544,9 @@ class OCraftXApp(tk.Tk):
             ("info",   "  Copy Scapy Snippet  — Ready-to-run Scapy Python code"),
             ("info",   "  Copy C Array        — C unsigned char[] declaration"),
             ("info",   "  Copy Wireshark Hex  — Wireshark-compatible hex dump"),
-            ("info",   "  Save Packet (.bin)  — Write raw bytes to file\n"),
+            ("info",   "  Save Packet (.bin)  — Write raw bytes to file"),
+            ("info",   "  Export PCAP         — Current frame for Wireshark"),
+            ("info",   "  Session Report      — HTML page of all crafted packets\n"),
             ("header", "SEND RAW FRAME  (Linux only, root required)"),
             ("warn",   "  Tick 'I HAVE EXPLICIT AUTHORIZATION' checkbox first."),
             ("warn",   "  Set the correct interface (INTERFACES button helps)."),
@@ -1542,7 +1578,7 @@ class OCraftXApp(tk.Tk):
     #   EXIT
     # ────────────────────────────────────────────────────────────────────────
     def _safe_exit(self) -> None:
-        if self._capture:
-            self._capture.stop()
         if messagebox.askyesno("Exit", f"Exit {APP_NAME}?"):
+            if self._capture:
+                self._capture.stop()
             self.destroy()

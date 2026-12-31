@@ -20,12 +20,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         sys.stderr.write(
             f"{APP_NAME}: no graphical display detected (DISPLAY/WAYLAND_DISPLAY unset).\n"
             "This is a GUI application — launch it from a desktop session.\n")
-        return 1
+        sys.exit(1)
 
     try:
         app = OCraftXApp()
     except tk.TclError as exc:
         sys.stderr.write(f"{APP_NAME}: cannot initialise GUI: {exc}\n")
-        return 1
+        sys.exit(1)
     app.mainloop()
     return 0
