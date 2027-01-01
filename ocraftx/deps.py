@@ -18,8 +18,16 @@ import ctypes
 from typing import Optional, Tuple, List, Dict, Any
 from datetime import datetime
 from collections import deque
-import tkinter as tk
-from tkinter import ttk, scrolledtext, messagebox, filedialog, font as tkfont
+try:
+    import tkinter as tk
+    from tkinter import ttk, scrolledtext, messagebox, filedialog, font as tkfont
+except ImportError:
+    tk = None
+    ttk = None
+    scrolledtext = None
+    messagebox = None
+    filedialog = None
+    tkfont = None
 
 # ─── Optional dependency ────────────────────────────────────────────────────
 try:

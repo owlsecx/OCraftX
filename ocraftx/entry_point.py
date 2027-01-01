@@ -1,8 +1,6 @@
 from __future__ import annotations
 from .deps import List, Optional, os, platform, sys, tk
 from .constants import APP_NAME, APP_TITLE, DEVELOPER, VERSION, WEBSITE
-from .gui import OCraftXApp
-
 # ─── ENTRY POINT ─────────────────────────────────────────────────────────────
 def main(argv: Optional[List[str]] = None) -> int:
     import argparse
@@ -23,8 +21,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         sys.exit(1)
 
     try:
+        import tkinter
+        from .gui import OCraftXApp
+    except ImportError as e:
+        raise SystemExit(f'OCraftX: cannot open the window, tkinter/X11 libraries are required ({e})')
+    try:
         app = OCraftXApp()
-    except tk.TclError as exc:
+    except tkinter.TclError as exc:
         sys.stderr.write(f"{APP_NAME}: cannot initialise GUI: {exc}\n")
         sys.exit(1)
     app.mainloop()
