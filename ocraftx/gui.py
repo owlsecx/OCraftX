@@ -1163,9 +1163,10 @@ class OCraftXApp(tk.Tk):
                 self.after(0, lambda: messagebox.showerror(
                     "Permission Denied", "Run as root/sudo."))
             except OSError as e:
+                err = str(e)
                 self.after(0, lambda: self._log_message(
-                    f"[!!!] Send failed: {e}", "error"))
-                self.after(0, lambda: messagebox.showerror("Send Failed", str(e)))
+                    f"[!!!] Send failed: {err}", "error"))
+                self.after(0, lambda: messagebox.showerror("Send Failed", err))
 
         threading.Thread(target=do_send, daemon=True).start()
 
